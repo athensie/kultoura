@@ -135,8 +135,9 @@ function kt_fix_listing_addresses(mysqli $conn, bool $useMapLookup = true): arra
     $tables = [
         ['destination', 'destination_id', 'address', true],
         ['restaurants', 'restaurant_id', 'address', true],
-        ['products', 'product_id', 'location', false],
-        ['fiestas', 'fiesta_id', 'location', false],
+        ['products', 'product_id', 'location', true],
+        ['fiestas', 'fiesta_id', 'location', true],
+        ['product_locations', 'location_id', 'address', true],   // each store of a product
     ];
     $counts = ['checked' => 0, 'changed' => 0, 'looked_up' => 0, 'still_missing_barangay' => 0];
     foreach ($tables as [$table, $idColumn, $addressColumn, $hasPin]) {
@@ -178,10 +179,10 @@ function kt_fix_listing_addresses(mysqli $conn, bool $useMapLookup = true): arra
 function kt_listing_address_health(mysqli $conn): array
 {
     $health = ['total' => 0, 'missing_barangay' => 0, 'not_standard' => 0];
-    foreach ([['destination', 'address'], ['restaurants', 'address'], ['products', 'location'], ['fiestas', 'location']] as [$table, $column]) {
+    foreach ([['destination', 'address'], ['restaurants', 'address'], ['products', 'location'], ['fiestas', 'location'], ['product_locations', 'address']] as [$table, $column]) {
         $exists = $conn->query("SHOW TABLES LIKE '{$table}'");
         if (!$exists || $exists->num_rows === 0) continue;
-        $rows = $conn->query("SELECT {$column} address FROM `{$table}` WHERE status = 'active'");
+        $rows = $conn->query("SELECT {$column} address FROM `{$table}`" . ($table === 'product_locations' ? '' : " WHERE status = 'active'"));
         if (!$rows) continue;
         foreach ($rows->fetch_all(MYSQLI_ASSOC) as $row) {
             $address = (string) ($row['address'] ?? '');
