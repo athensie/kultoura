@@ -1,8 +1,7 @@
 const KtAddressPicker = (function () {
   const DEFAULT_CENTER = { lat: 14.0086, lng: 121.1567 };
-  // Malvar municipality envelope; reverse-geocoded municipality/province checks
-  // below reject neighboring towns that happen to fall inside this envelope.
-  const MALVAR_BOUNDS = { south: 13.997231, west: 121.103757, north: 14.066481, east: 121.183872 };
+  // Malvar's bounding box; the exact town outline (kt-malvar-boundary.js) decides inside/outside.
+  const MALVAR_BOUNDS = { south: 13.9936674, west: 121.1060173, north: 14.0740498, east: 121.1841283 };
   const MALVAR_BARANGAYS = [
     'bagong pook', 'bilucao', 'san isidro west', 'bulihan', 'luta del norte', 'luta del sur',
     'poblacion', 'san andres', 'san fernando', 'san isidro east', 'san gregorio', 'san juan',
@@ -11,10 +10,14 @@ const KtAddressPicker = (function () {
   function isInsideMalvarBounds(lat, lng) {
     return Number.isFinite(lat) && Number.isFinite(lng)
       && lat >= MALVAR_BOUNDS.south && lat <= MALVAR_BOUNDS.north
-      && lng >= MALVAR_BOUNDS.west && lng <= MALVAR_BOUNDS.east;
+      && lng >= MALVAR_BOUNDS.west && lng <= MALVAR_BOUNDS.east
+      && (typeof window.ktInsideMalvar !== 'function' || window.ktInsideMalvar(lat, lng));
   }
   function isMalvarAddress(address, displayName) {
     if (!address) return false;
+    // A named town that isn't Malvar wins: Lipa also has barangays called San Andres, Santiago, etc.
+    const town = String(address.town || address.municipality || address.city || '').toLowerCase();
+    if (town && !town.includes('malvar')) return false;
     const localities = [address.municipality, address.city, address.town, address.village, address.suburb, address.neighbourhood, address.city_district, address.quarter, address.county]
       .filter(Boolean).map(v => String(v).toLowerCase());
     const provinces = [address.province, address.state_district, address.county].filter(Boolean).map(v => String(v).toLowerCase());
@@ -74,7 +77,7 @@ const KtAddressPicker = (function () {
     }
     try {
       const scopedQuery = /malvar/i.test(query) ? query : query + ', Malvar, Batangas';
-      const url = 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=ph&viewbox=121.103757,14.066481,121.183872,13.997231&bounded=1&q=' + encodeURIComponent(scopedQuery);
+      const url = 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=ph&viewbox=121.1060173,14.0740498,121.1841283,13.9936674&bounded=1&q=' + encodeURIComponent(scopedQuery);
       const res = await fetch(url);
       const results = await res.json();
       suggestBox.innerHTML = '';
@@ -196,7 +199,7 @@ const KtAddressPicker = (function () {
         if (!hasPosition && input.value.trim().length >= 3) {
           try {
             const query = /malvar/i.test(input.value) ? input.value : input.value + ', Malvar, Batangas';
-            const url = 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&countrycodes=ph&viewbox=121.103757,14.066481,121.183872,13.997231&bounded=1&q=' + encodeURIComponent(query);
+            const url = 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&countrycodes=ph&viewbox=121.1060173,14.0740498,121.1841283,13.9936674&bounded=1&q=' + encodeURIComponent(query);
             const res = await fetch(url);
             const results = await res.json();
             if (results.length && isMalvarAddress(results[0].address, results[0].display_name)) {

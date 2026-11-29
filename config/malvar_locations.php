@@ -31,9 +31,17 @@ if (!function_exists('kt_malvar_coordinates_in_bounds')) {
         if (!is_numeric($latitude) || !is_numeric($longitude)) return false;
         $lat = (float) $latitude;
         $lng = (float) $longitude;
-        // Municipality envelope; the map picker also verifies the reverse-geocoded
-        // municipality and province before it accepts a new pin.
-        return $lat >= 13.997231 && $lat <= 14.066481
-            && $lng >= 121.103757 && $lng <= 121.183872;
+        // Quick reject outside the municipality's bounding box, then the exact town outline
+        // (config/malvar_boundary.php), so pins in Lipa, Tanauan or Sto. Tomas are refused.
+        if ($lat < 13.9936674 || $lat > 14.0740498 || $lng < 121.1060173 || $lng > 121.1841283) return false;
+        static $outline = null;
+        $outline ??= require __DIR__ . '/malvar_boundary.php';
+        $inside = false;
+        for ($i = 0, $j = count($outline) - 1; $i < count($outline); $j = $i++) {
+            [$yi, $xi] = $outline[$i];
+            [$yj, $xj] = $outline[$j];
+            if (($yi > $lat) !== ($yj > $lat) && $lng < ($xj - $xi) * ($lat - $yi) / ($yj - $yi) + $xi) $inside = !$inside;
+        }
+        return $inside;
     }
 }

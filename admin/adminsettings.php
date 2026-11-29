@@ -160,7 +160,14 @@ $aiTextModel = ai_configured() && groq_configured()
                 <div class="setting-row">
                     <div class="setting-info">
                         <div class="setting-label">Exact addresses on every listing</div>
-                        <div class="setting-desc">Shows each address as "Street, Brgy. Barangay, Malvar, Batangas": removes map codes like 24WC+8JR, zip codes and country names, and fills a missing street or barangay from the listing's map pin. <?php echo $addressHealth['not_standard'] || $addressHealth['missing_barangay'] ? '<strong>' . (int) $addressHealth['not_standard'] . ' of ' . (int) $addressHealth['total'] . ' need cleaning, ' . (int) $addressHealth['missing_barangay'] . ' have no barangay.</strong>' : 'All ' . (int) $addressHealth['total'] . ' active listings are in the standard format.'; ?></div>
+                        <div class="setting-desc">Shows each address as "Street, Brgy. Barangay, Malvar, Batangas": removes map codes like 24WC+8JR, zip codes and country names, and fills a missing street or barangay from the listing's map pin. <?php echo $addressHealth['not_standard'] || $addressHealth['missing_barangay'] ? '<strong>' . (int) $addressHealth['not_standard'] . ' of ' . (int) $addressHealth['total'] . ' need cleaning, ' . (int) $addressHealth['missing_barangay'] . ' have no barangay.</strong>' : 'All ' . (int) $addressHealth['total'] . ' active listings are in the standard format.'; ?>
+                        <?php if ($addressHealth['outside']): ?>
+                            <div style="margin-top:.5rem;color:#b42318;"><strong><?php echo count($addressHealth['outside']); ?> listing<?php echo count($addressHealth['outside']) === 1 ? ' has its' : 's have their'; ?> map pin outside Malvar</strong> (checked against the official town boundary). Open each one, move the pin to its real spot in Malvar, or archive it if the place is not in Malvar:
+                                <ul style="margin:.35rem 0 0 1.1rem;padding:0;"><?php foreach ($addressHealth['outside'] as $item): ?><li><?php echo htmlspecialchars($item); ?></li><?php endforeach; ?></ul>
+                            </div>
+                        <?php else: ?>
+                            <div style="margin-top:.5rem;color:#067647;">Every listing pin is inside the Municipality of Malvar.</div>
+                        <?php endif; ?></div>
                     </div>
                     <form method="post" action="address_fix_actions.php" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Cleaning… (up to 2 min)';"><?php echo csrf_field(); ?><button type="submit" class="btn-primary"<?php echo $addressHealth['not_standard'] || $addressHealth['missing_barangay'] ? '' : ' disabled'; ?>>Clean up addresses</button></form>
                 </div>

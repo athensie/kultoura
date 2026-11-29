@@ -632,7 +632,8 @@ $addedThisMonth = count(array_filter($destinations, fn($d) => date('Y-m', strtot
 
 <script src="../assets/js/admin-notifications.js"></script>
 <script src="../assets/js/admin-description-paragraphs.js?v=20261125-1"></script>
-<script src="../assets/js/kt-address-picker.js?v=20261124-clean"></script>
+<script src="../assets/js/kt-malvar-boundary.js?v=20261129-outline"></script>
+<script src="../assets/js/kt-address-picker.js?v=20261129-outline"></script>
 <script src="../assets/js/admindestinations.js?v=20261104-3"></script>
 <script>initViewToggle('destinations', '.data-table-wrap', '#destinationsGrid'); initSidebarCollapse();</script>
 <?php if (!empty($_SESSION['admin_flash'])): ?>

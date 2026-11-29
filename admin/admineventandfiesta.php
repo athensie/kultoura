@@ -505,7 +505,8 @@ $upcomingCount = count(array_filter($events, function ($e) {
 
 <script src="../assets/js/admin-notifications.js"></script>
 <script src="../assets/js/admin-description-paragraphs.js?v=20261125-1"></script>
-<script src="../assets/js/kt-address-picker.js?v=20261124-clean"></script>
+<script src="../assets/js/kt-malvar-boundary.js?v=20261129-outline"></script>
+<script src="../assets/js/kt-address-picker.js?v=20261129-outline"></script>
 <script src="../assets/js/admineventandfiesta.js?v=20261016"></script>
 <script>initViewToggle('events', '.data-table-wrap', '#eventsGrid'); initSidebarCollapse();</script>
 <script>

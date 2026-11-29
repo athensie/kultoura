@@ -175,20 +175,33 @@ function kt_fix_listing_addresses(mysqli $conn, bool $useMapLookup = true): arra
     return $counts;
 }
 
-/** How many listing addresses still need attention (no barangay, plus codes, or not in the standard format). */
+/**
+ * How many listing addresses still need attention (no barangay, plus codes, or not in the standard format),
+ * and which listings have a map pin outside the Municipality of Malvar (outside: list of "Type: Name").
+ */
 function kt_listing_address_health(mysqli $conn): array
 {
-    $health = ['total' => 0, 'missing_barangay' => 0, 'not_standard' => 0];
-    foreach ([['destination', 'address'], ['restaurants', 'address'], ['products', 'location'], ['fiestas', 'location'], ['product_locations', 'address']] as [$table, $column]) {
+    $health = ['total' => 0, 'missing_barangay' => 0, 'not_standard' => 0, 'outside' => []];
+    $sources = [
+        ['destination', 'Destination', "SELECT destination_name name, address, latitude, longitude FROM destination WHERE status = 'active'"],
+        ['restaurants', 'Food & Dining', "SELECT restaurant_name name, address, latitude, longitude FROM restaurants WHERE status = 'active'"],
+        ['products', 'Product', "SELECT product_name name, location address, latitude, longitude FROM products WHERE status = 'active'"],
+        ['fiestas', 'Fiesta / Event', "SELECT fiesta_name name, location address, latitude, longitude FROM fiestas WHERE status = 'active'"],
+        ['product_locations', 'Product store', "SELECT CONCAT(COALESCE(p.product_name, 'Product'), IF(COALESCE(l.store_name, '') = '', '', CONCAT(' – ', l.store_name))) name, l.address, l.latitude, l.longitude
+            FROM product_locations l LEFT JOIN products p ON p.product_id = l.product_id"],
+    ];
+    foreach ($sources as [$table, $label, $sql]) {
         $exists = $conn->query("SHOW TABLES LIKE '{$table}'");
         if (!$exists || $exists->num_rows === 0) continue;
-        $rows = $conn->query("SELECT {$column} address FROM `{$table}`" . ($table === 'product_locations' ? '' : " WHERE status = 'active'"));
+        $rows = $conn->query($sql);
         if (!$rows) continue;
         foreach ($rows->fetch_all(MYSQLI_ASSOC) as $row) {
             $address = (string) ($row['address'] ?? '');
             $health['total']++;
             if (kt_find_malvar_barangay($address) === null) $health['missing_barangay']++;
             if ($address !== kt_normalize_malvar_address($address) || $address === '') $health['not_standard']++;
+            $hasPin = is_numeric($row['latitude']) && is_numeric($row['longitude']) && (float) $row['latitude'] != 0.0;
+            if ($hasPin && !kt_malvar_coordinates_in_bounds($row['latitude'], $row['longitude'])) $health['outside'][] = $label . ': ' . $row['name'];
         }
     }
     return $health;
