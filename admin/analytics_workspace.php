@@ -844,6 +844,13 @@ $filterToValue = $customRange ? $dateToInput : ($period === 'all' ? '' : $period
 @media(max-width:760px){.aw-ai-dashboard{grid-template-columns:1fr}.aw-ai-card--prescriptive{grid-column:auto}}
 @media(max-width:700px){.aw-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.aw-card,.aw-card--wide{grid-column:span 2;min-height:260px}.aw-section-head{align-items:flex-start;flex-direction:column}.aw-card-canvas,.aw-card--wide .aw-card-canvas{height:205px}.dash-wrapper{padding:24px 15px 44px}.aw-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:7px}.aw-controls .date-range-field input{height:44px;padding:0 7px;font-size:.75rem}.aw-controls .date-range-submit{min-width:0;padding:0 11px}.aw-controls .analytics-report-export{width:40px;min-width:40px;height:40px}.aw-periods a,.aw-period-custom{min-height:40px;padding:0 12px;font-size:.76rem}.aw-kpi-grid{gap:10px}}
 @media(max-width:430px){.aw-date-filter{padding:13px;gap:13px}.aw-controls{grid-template-columns:1fr 1fr}.aw-controls .date-range-submit{width:100%}.aw-controls .analytics-report-export{width:100%;height:44px}.aw-date-filter-head h2{font-size:.92rem}}
+/* Excel + PDF downloads share one grid cell */
+.aw-controls .aw-export-group { display:flex; gap:6px; align-self:end; }
+.analytics-workspace .aw-controls .aw-export-group .analytics-report-export { width:auto; min-width:0; height:44px; gap:6px; padding:0 12px; font:600 .78rem 'DM Sans',sans-serif; cursor:pointer; }
+.analytics-workspace .aw-controls .aw-export-group .analytics-report-export .lucide { width:16px; height:16px; }
+.analytics-workspace .aw-controls .aw-export-group .analytics-report-export:disabled { opacity:.7; cursor:progress; }
+@media(max-width:700px){.analytics-workspace .aw-controls .aw-export-group .analytics-report-export{height:40px;padding:0 9px}}
+@media(max-width:430px){.aw-controls .aw-export-group,.aw-controls .date-range-submit{grid-column:1 / -1}.analytics-workspace .aw-controls .aw-export-group .analytics-report-export{flex:1;height:44px}}
 </style>
 <div class="analytics-workspace">
     <div class="admin-site-switch-row"><a class="admin-site-switch" href="<?php echo BASE_URL; ?>/index.php"><i data-lucide="external-link" class="lucide"></i> View user site</a></div>
@@ -864,7 +871,10 @@ $filterToValue = $customRange ? $dateToInput : ($period === 'all' ? '' : $period
                 <label class="date-range-field">Start date<input type="date" name="date_from" value="<?php echo htmlspecialchars($filterFromValue); ?>" max="<?php echo $today->format('Y-m-d'); ?>" required></label>
                 <label class="date-range-field">End date<input type="date" name="date_to" value="<?php echo htmlspecialchars($filterToValue); ?>" max="<?php echo $today->format('Y-m-d'); ?>" required></label>
                 <button class="date-range-submit" type="submit">Apply</button>
-                <a class="analytics-report-export" href="<?php echo BASE_URL; ?>/admin/analytics_export.php?period=<?php echo urlencode($period); ?>&amp;date_from=<?php echo urlencode($dateFromInput); ?>&amp;date_to=<?php echo urlencode($dateToInput); ?>" title="Download full Excel analytics report" aria-label="Download full Excel analytics report"><i data-lucide="download" class="lucide" aria-hidden="true"></i></a>
+                <div class="aw-export-group" role="group" aria-label="Download the analytics report">
+                    <a class="analytics-report-export" href="<?php echo BASE_URL; ?>/admin/analytics_export.php?period=<?php echo urlencode($period); ?>&amp;date_from=<?php echo urlencode($dateFromInput); ?>&amp;date_to=<?php echo urlencode($dateToInput); ?>" title="Download the full analytics data as an Excel file"><i data-lucide="sheet" class="lucide" aria-hidden="true"></i><span>Excel</span></a>
+                    <button class="analytics-report-export" type="button" data-aw-pdf title="Download a PDF report with every chart, for printing or sharing"><i data-lucide="file-text" class="lucide" aria-hidden="true"></i><span>PDF</span></button>
+                </div>
             </form>
         </section>
         <?php if ($dateRangeError !== ''): ?><div class="date-range-error" role="alert"><?php echo htmlspecialchars($dateRangeError); ?></div><?php endif; ?>
@@ -992,4 +1002,5 @@ $filterToValue = $customRange ? $dateToInput : ($period === 'all' ? '' : $period
     <?php endforeach; ?>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="../assets/js/analytics-workspace.js?v=20261124-seasonal"></script>
+<script src="../assets/js/analytics-workspace.js?v=20261129-pdf"></script>
+<script src="../assets/js/analytics-pdf.js?v=20261129-pdf"></script>

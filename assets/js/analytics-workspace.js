@@ -181,7 +181,9 @@
       maxRotation: axisMode === 'text' ? 40 : 0,
       callback(value, index) {
         // Measure the chart box (re-read on every resize); subtract room for the value axis.
-        const plotWidth = Math.max(120, (canvas.parentElement?.clientWidth || this.width || 600) - 60);
+        // (this.chart.canvas, not the page canvas, so a print-size copy for the PDF spaces its own labels)
+        const drawnCanvas = (this.chart && this.chart.canvas) || canvas;
+        const plotWidth = Math.max(120, (drawnCanvas.parentElement?.clientWidth || this.width || 600) - 60);
         return axisLabel(index, maxChars, plotWidth / Math.max(1, labelCount));
       }
     });
