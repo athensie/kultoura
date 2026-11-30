@@ -22,6 +22,9 @@ $isSuperAdmin = kt_is_super_admin();
 $pendingRequestCount = kt_requests_pending_count($conn);
 require_once __DIR__ . '/../config/malvar_address.php';
 $addressHealth = kt_listing_address_health($conn);
+require_once __DIR__ . '/../config/malvar_pins.php';
+$pinPlan = kt_pin_fix_plan($conn);
+$sharedPinGroups = kt_shared_pin_groups($conn);
 $flashMessage = $_SESSION['flash_message'] ?? null;
 unset($_SESSION['flash_message']);
 $currentAdmin = ['first_name' => '', 'last_name' => '', 'email' => ''];
@@ -170,6 +173,29 @@ $aiTextModel = ai_configured() && groq_configured()
                         <?php endif; ?></div>
                     </div>
                     <form method="post" action="address_fix_actions.php" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Cleaning… (up to 2 min)';"><?php echo csrf_field(); ?><button type="submit" class="btn-primary"<?php echo $addressHealth['not_standard'] || $addressHealth['missing_barangay'] ? '' : ' disabled'; ?>>Clean up addresses</button></form>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-info">
+                        <div class="setting-label">Exact map pins</div>
+                        <div class="setting-desc">Moves listings to their exact spot where the place is mapped on OpenStreetMap, and makes each destination's "Directions" button lead to the same point as its map pin. Each correction is applied once; if you move a pin yourself later, it is kept.
+                            <?php if ($pinPlan['moves'] || $pinPlan['links']): ?>
+                                <div style="margin-top:.5rem;"><strong>Ready to fix:</strong>
+                                    <ul style="margin:.3rem 0 0 1.1rem;padding:0;">
+                                        <?php foreach ($pinPlan['moves'] as $move): ?><li><?php echo htmlspecialchars($move['name']); ?>: move to the exact spot<?php echo $move['off_m'] !== null ? ' (now ' . number_format($move['off_m']) . ' m away)' : ''; ?></li><?php endforeach; ?>
+                                        <?php if ($pinPlan['links']): ?><li><?php echo count($pinPlan['links']); ?> destination<?php echo count($pinPlan['links']) === 1 ? '' : 's'; ?> whose Directions button <?php echo count($pinPlan['links']) === 1 ? 'is' : 'are'; ?> missing or points somewhere else: <?php echo htmlspecialchars(implode(', ', array_column(array_slice($pinPlan['links'], 0, 8), 'name'))); ?><?php echo count($pinPlan['links']) > 8 ? ' and ' . (count($pinPlan['links']) - 8) . ' more' : ''; ?></li><?php endif; ?>
+                                    </ul>
+                                </div>
+                            <?php else: ?>
+                                <div style="margin-top:.5rem;color:#067647;">Verified pins and Directions buttons are all up to date.</div>
+                            <?php endif; ?>
+                            <?php if ($sharedPinGroups): ?>
+                                <details style="margin-top:.5rem;"><summary><strong><?php echo array_sum(array_map('count', $sharedPinGroups)); ?> listings share a pin with other places</strong>, so their pin marks the area, not the building. Open each one and drag its pin onto the real spot.</summary>
+                                    <ul style="margin:.3rem 0 0 1.1rem;padding:0;"><?php foreach ($sharedPinGroups as $group): ?><li><?php echo htmlspecialchars(implode(' · ', $group)); ?></li><?php endforeach; ?></ul>
+                                </details>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <form method="post" action="pin_fix_actions.php" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Fixing…';"><?php echo csrf_field(); ?><button type="submit" class="btn-primary"<?php echo $pinPlan['moves'] || $pinPlan['links'] ? '' : ' disabled'; ?>>Fix map pins</button></form>
                 </div>
             </div>
             <div class="settings-card">
