@@ -607,19 +607,16 @@ $systemSummary = implode(' ', $summaryParts);
 // ---- Predictive ----
 $trafficForecast = kt_traffic_forecast($conn);
 $categoryOutlook = kt_category_outlook($conn, $tourismCategoryDefinitions);
-// Trending / rising / watch listings (rules in config/trending.php).
-require_once __DIR__ . '/../config/trending.php';
-$trendListingNames = [];
-foreach ($tourismCategoryAnalytics as $categoryStats) foreach ($categoryStats['top_items'] as $listing) $trendListingNames[$listing['type'] . '-' . $listing['id']] = ['name' => (string) $listing['name'], 'category' => (string) $categoryStats['label']];
+// Most popular & trending: one list, ranked by the Weighted Engagement Score with time decay (config/engagement.php).
 $trendList = [];
-foreach (kt_trending_status($conn) as $trendKey => $trend) {
-    if ($trend['status'] === 'steady' || !isset($trendListingNames[$trendKey])) continue;
-    $trendList[] = $trend + $trendListingNames[$trendKey];
+$trendCategoryLabels = array_map(static fn($category) => $category['label'], kt_activity_categories());
+foreach (analytics_most_popular_items($conn, 6) as $popular) {
+    $trendList[] = ['name' => (string) $popular['name'], 'category' => $trendCategoryLabels[$popular['type']] ?? ucfirst((string) $popular['type']),
+        'score' => (float) $popular['engagement_score'], 'counts' => $popular['engagement_counts'], 'week_counts' => $popular['engagement_week_counts'],
+        'week_raw' => (int) $popular['engagement_week'], 'raw' => (int) $popular['engagement_raw']];
 }
-$trendOrder = ['trending' => 0, 'rising' => 1, 'watch' => 2];
 // Page momentum: last 7 complete days vs the 7 days before (both counts shown so it can be checked).
 $pageMomentum = kt_page_momentum($conn);
-usort($trendList, static fn($a, $b) => [$trendOrder[$a['status']], -$a['points_week']] <=> [$trendOrder[$b['status']], -$b['points_week']]);
 $forecastChartMax = $trafficForecast['available'] ? max(1, ...array_map(static fn($row) => (int) $row['value'], $trafficForecast['rows'])) : 1;
 
 // ---- AI: optional wording for the summary and per-chart notes (numbers verified) ----
@@ -929,13 +926,12 @@ $filterToValue = $customRange ? $dateToInput : ($period === 'all' ? '' : $period
                 <?php endif; ?>
                 <strong class="aw-ai-actions-title">Category interest · next 30 days</strong>
                 <?php if ($categoryOutlook): ?><ul class="aw-category-forecast-list"><?php foreach (array_slice($categoryOutlook, 0, 5) as $outlook): $outlookChange = kt_format_change($outlook['change_pct']); ?><li title="<?php echo htmlspecialchars(number_format($outlook['recent']) . ' views in the last 28 days vs ' . number_format($outlook['previous']) . ' in the 28 days before'); ?>"><span><?php echo htmlspecialchars($outlook['label']); ?><small class="aw-outlook-basis"><?php echo number_format($outlook['recent']); ?> views last 28 days · was <?php echo number_format($outlook['previous']); ?></small></span><strong>≈ <?php echo htmlspecialchars(kt_plural($outlook['estimate'], 'view')); ?><?php if ($outlookChange !== ''): ?> <em class="aw-change <?php echo $outlook['change_pct'] > 0 ? 'is-up' : ($outlook['change_pct'] < 0 ? 'is-down' : ''); ?>"><?php echo htmlspecialchars($outlookChange); ?></em><?php elseif ($outlook['previous'] === 0): ?> <em class="aw-change is-up">new</em><?php endif; ?></strong></li><?php endforeach; ?></ul><p class="aw-forecast-note">From listing views in the last 28 days; the % compares with the 28 days before.</p><?php else: ?><p class="aw-forecast-note">Not enough listing views in the last 8 weeks to project category interest yet.</p><?php endif; ?>
-                <strong class="aw-ai-actions-title">Trending now &amp; likely to trend</strong>
-                <?php if ($trendList): ?><ul class="aw-trend-list"><?php foreach (array_slice($trendList, 0, 6) as $trendItem): ?><li><span class="aw-trend-chip is-<?php echo $trendItem['status']; ?>"><?php echo ['trending' => 'Trending', 'rising' => 'Rising', 'watch' => 'Watch'][$trendItem['status']]; ?></span><div><strong><?php echo htmlspecialchars($trendItem['name']); ?> <small>(<?php echo htmlspecialchars($trendItem['category']); ?>)</small></strong><span><?php echo htmlspecialchars($trendItem['reason']); ?></span></div></li><?php endforeach; ?></ul><?php else: ?><p class="aw-forecast-note">No listing is trending or rising this week: none has both enough activity and a clear jump above its usual week.</p><?php endif; ?>
-                <details class="aw-trend-rules"><summary>How trending is decided</summary>
-                    <p><strong>Activity points</strong> per listing: view = <?php echo KT_TREND_POINTS['view']; ?>, rating = <?php echo KT_TREND_POINTS['rating']; ?>, rating with a written comment = <?php echo KT_TREND_POINTS['comment']; ?>, intent action (directions, call, message, website, share) = <?php echo KT_TREND_POINTS['intent']; ?>.</p>
-                    <p><strong>Trending</strong> when, compared with its usual week (average of the previous 4 weeks), a listing has: at least <?php echo KT_TREND_MIN_POINTS; ?> points this week; at least <?php echo KT_TREND_GROWTH; ?>× its usual week (+<?php echo (int) round((KT_TREND_GROWTH - 1) * 100); ?>%); a jump too large to be chance (z ≥ <?php echo KT_TREND_MIN_Z; ?>, about 95% confidence); and, if it got 2+ reviews this week, an average of at least <?php echo KT_TREND_MIN_RATING; ?>★.</p>
-                    <p><strong>Rising (likely to trend)</strong> when it has at least <?php echo KT_RISING_MIN_POINTS; ?> points, is at least <?php echo KT_RISING_GROWTH; ?>× its usual week, and at the pace of its last 3 days would meet the trending rules within the next 7 days.</p>
-                    <p><strong>Watch</strong> when activity jumps but recent reviews average below <?php echo KT_TREND_MIN_RATING; ?>★, so it is attention, not a positive trend. Generated sample reviews are not counted.</p>
+                <strong class="aw-ai-actions-title">Most popular &amp; trending</strong>
+                <?php if ($trendList): ?><ol class="aw-trend-list aw-engagement-list"><?php foreach ($trendList as $trendIndex => $trendItem): $trendWeek = kt_engagement_counts_text($trendItem['week_counts']); ?><li><span class="aw-trend-chip is-trending">#<?php echo $trendIndex + 1; ?></span><div><strong><?php echo htmlspecialchars($trendItem['name']); ?> <small>(<?php echo htmlspecialchars($trendItem['category']); ?>)</small></strong><span>Score <?php echo number_format($trendItem['score'], 1); ?> · <?php echo $trendItem['week_raw'] > 0 ? 'this week: ' . htmlspecialchars($trendWeek) . ' (E = ' . number_format($trendItem['week_raw']) . ')' : 'no activity this week'; ?></span><span class="aw-outlook-basis">Last 90 days: <?php echo htmlspecialchars(kt_engagement_counts_text($trendItem['counts'])); ?></span></div></li><?php endforeach; ?></ol><?php else: ?><p class="aw-forecast-note">No listing has recorded engagement in the last 90 days yet.</p><?php endif; ?>
+                <details class="aw-trend-rules"><summary>How the ranking is calculated</summary>
+                    <p><strong>Weighted Engagement Score</strong>: E = (V × <?php echo KT_ENGAGEMENT_WEIGHTS['view']; ?>) + (S × <?php echo KT_ENGAGEMENT_WEIGHTS['search']; ?>) + (R × <?php echo KT_ENGAGEMENT_WEIGHTS['rating']; ?>) + (C × <?php echo KT_ENGAGEMENT_WEIGHTS['comment']; ?>) + (F × <?php echo KT_ENGAGEMENT_WEIGHTS['favorite']; ?>) + (SH × <?php echo KT_ENGAGEMENT_WEIGHTS['share']; ?>), where V = views, S = searches matching the listing's name, R = ratings, C = written comments, F = saves to favourites, SH = shares.</p>
+                    <p><strong>Time decay for trending</strong>: T = E × e<sup>−λt</sup>, applied to every interaction by its age t in days, with λ = ln 2 ÷ <?php echo KT_ENGAGEMENT_HALF_LIFE_DAYS; ?> ≈ <?php echo number_format(kt_engagement_lambda(), 3); ?>. An interaction counts fully today, half after <?php echo KT_ENGAGEMENT_HALF_LIFE_DAYS; ?> days and a quarter after <?php echo KT_ENGAGEMENT_HALF_LIFE_DAYS * 2; ?> days, so 100 views yesterday outrank 500 views last month. The last <?php echo KT_ENGAGEMENT_WINDOW_DAYS; ?> days are counted.</p>
+                    <p>The same score ranks the public Most Popular page. Equal scores are separated by the sentiment of written comments; if still equal, listings share a rank. Generated sample reviews are not counted.</p>
                 </details>
                 <strong class="aw-ai-actions-title">Pages gaining momentum <small class="aw-momentum-range"><?php echo htmlspecialchars($pageMomentum['this_range']); ?> vs <?php echo htmlspecialchars($pageMomentum['previous_range']); ?></small></strong>
                 <?php if ($pageMomentum['gaining'] || $pageMomentum['losing']): ?><ul class="aw-momentum-list">

@@ -385,15 +385,10 @@ function analytics_review_sentiment(string $text): float
 }
 function analytics_most_popular_items(mysqli $conn, int $limit = 24): array
 {
+    // One ranking for Most Popular and Trending: Weighted Engagement Score with time decay (config/engagement.php).
     $items = analytics_top_items($conn, 5000);
     if (!$items) return [];
-    $viewCounts = [];
-    if ($res = $conn->query('SELECT item_type,item_id,COUNT(*) c FROM item_views WHERE viewed_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY item_type,item_id')) {
-        foreach ($res->fetch_all(MYSQLI_ASSOC) as $row) $viewCounts[$row['item_type'].'-'.$row['item_id']] = (int)$row['c'];
-    }
     $feedback = [];
-    $maxRecentReviews = 0;
-    $maxReviewCount = 0;
     $reviewTable = $conn->query("SHOW TABLES LIKE 'item_reviews'");
     if ($reviewTable && $reviewTable->num_rows > 0) {
         $candidateIds = [];
@@ -403,11 +398,11 @@ function analytics_most_popular_items(mysqli $conn, int $limit = 24): array
             $safeType = $conn->real_escape_string($itemType);
             $conditions[] = "(item_type='$safeType' AND item_id IN (".implode(',', $ids).'))';
         }
-        $reviewSql = "SELECT item_type,item_id,rating,review_text,created_at FROM item_reviews WHERE status='visible' AND (user_id IS NULL OR user_id NOT BETWEEN 2000000001 AND 2000000050) AND (".implode(' OR ', $conditions).") ORDER BY created_at DESC";
+        $reviewSql = "SELECT item_type,item_id,rating,review_text FROM item_reviews WHERE status='visible' AND (user_id IS NULL OR user_id NOT BETWEEN 2000000001 AND 2000000050) AND (".implode(' OR ', $conditions).")";
         if ($res = $conn->query($reviewSql)) {
             foreach ($res->fetch_all(MYSQLI_ASSOC) as $review) {
                 $key = $review['item_type'].'-'.$review['item_id'];
-                if (!isset($feedback[$key])) $feedback[$key] = ['count'=>0,'rating_total'=>0,'comments'=>0,'sentiment_total'=>0,'recent'=>0];
+                if (!isset($feedback[$key])) $feedback[$key] = ['count'=>0,'rating_total'=>0,'comments'=>0,'sentiment_total'=>0];
                 $feedback[$key]['count']++;
                 $feedback[$key]['rating_total'] += (int)$review['rating'];
                 // NLP on written comments only (a rating with no text says nothing about the wording).
@@ -415,51 +410,32 @@ function analytics_most_popular_items(mysqli $conn, int $limit = 24): array
                     $feedback[$key]['comments']++;
                     $feedback[$key]['sentiment_total'] += analytics_review_sentiment((string)$review['review_text']);
                 }
-                if (strtotime((string)$review['created_at']) >= time() - 30 * 86400) $feedback[$key]['recent']++;
             }
             $res->free();
         }
     }
-    foreach ($feedback as $stats) {
-        $maxRecentReviews = max($maxRecentReviews, $stats['recent']);
-        $maxReviewCount = max($maxReviewCount, $stats['count']);
-    }
-    $maxViews = max(1, max(array_column($items, 'views')));
-    $maxRecentViews = max(1, max($viewCounts ?: [0]));
-    require_once __DIR__ . '/trending.php';
-    $trendStatus = kt_trending_status($conn);
+    require_once __DIR__ . '/engagement.php';
+    $engagement = kt_engagement_scores($conn, $items);
     foreach ($items as &$item) {
         $key = $item['type'].'-'.$item['id'];
         $stats = $feedback[$key] ?? null;
-        $recentViews = $viewCounts[$key] ?? 0;
-        $viewScore = log(1 + $item['views']) / log(1 + $maxViews);
-        $recentViewScore = log(1 + $recentViews) / log(1 + $maxRecentViews);
-        $item['views_30d'] = $recentViews;
+        $score = $engagement[$key];
         $item['review_count'] = $stats['count'] ?? 0;
         $item['average_rating'] = $stats ? $stats['rating_total'] / $stats['count'] : 0.0;
         $item['comment_count'] = $stats['comments'] ?? 0;
         $item['sentiment'] = ($stats['comments'] ?? 0) > 0 ? $stats['sentiment_total'] / $stats['comments'] : 0.0;
-        $item['reviews_30d'] = $stats['recent'] ?? 0;
-        if ($stats) {
-            $ratingScore = $item['average_rating'] / 5;
-            $reviewVolumeScore = log(1 + $stats['count']) / log(1 + max(1, $maxReviewCount));
-            $reviewTrendScore = log(1 + $stats['recent']) / log(1 + max(1, $maxRecentReviews));
-            // Comment sentiment is NOT in the score: it breaks ties between equal scores (see sort below).
-            $item['popularity_score'] = 100 * (.40*$viewScore + .15*$recentViewScore + .25*$ratingScore + .10*$reviewVolumeScore + .10*$reviewTrendScore);
-        } else {
-            $item['popularity_score'] = 100 * (.65*$viewScore + .35*$recentViewScore);
-        }
-        // Trending / rising per the rules in config/trending.php (this week vs the listing's usual week).
-        $trend = $trendStatus[$key] ?? null;
-        $item['trend_status'] = $trend['status'] ?? 'steady';
-        $item['trend_reason'] = $trend['reason'] ?? '';
-        $item['trending'] = $item['trend_status'] === 'trending';
+        $item['engagement_score'] = $score['score'];        // T: decayed weighted engagement
+        $item['engagement_raw'] = $score['raw'];            // E over the last 90 days, no decay
+        $item['engagement_week'] = $score['week_raw'];      // E over the last 7 days
+        $item['engagement_counts'] = $score['counts'];
+        $item['engagement_week_counts'] = $score['week'];
+        $item['views_90d'] = $score['counts']['view'];
     }
     unset($item);
-    // Ranking: popularity score (1 decimal) → tie broken by comment sentiment (NLP, 2 decimals)
-    // → still equal = same rank (rank_key is identical; pages assign 1, 2, 2, 4).
+    // Ranking: engagement score T (1 decimal) -> tie broken by comment sentiment (NLP, 2 decimals)
+    // -> still equal = same rank (rank_key is identical; pages assign 1, 2, 2, 4).
     foreach ($items as &$item) {
-        $item['rank_score'] = round($item['popularity_score'], 1);
+        $item['rank_score'] = round($item['engagement_score'], 1);
         $item['rank_sentiment'] = round($item['sentiment'], 2);
         $item['rank_key'] = sprintf('%.1f|%.2f', $item['rank_score'], $item['rank_sentiment']);
     }

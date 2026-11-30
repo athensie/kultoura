@@ -132,10 +132,9 @@ foreach ($popularRows as $r) {
         'review_count' => (int) ($r['review_count'] ?? 0),
         'average_rating' => (float) ($r['average_rating'] ?? 0),
         'sentiment' => (float) ($r['sentiment'] ?? 0),
-        'trending' => !empty($r['trending']),
-        'trend_status' => (string) ($r['trend_status'] ?? 'steady'),
-        'trend_reason' => (string) ($r['trend_reason'] ?? ''),
-        'popularity_score' => (float) ($r['popularity_score'] ?? 0),
+        'engagement_score' => (float) ($r['engagement_score'] ?? 0),
+        'engagement_counts' => (array) ($r['engagement_counts'] ?? []),
+        'engagement_week_counts' => (array) ($r['engagement_week_counts'] ?? []),
         'viewPage'  => 'tourism/' . $viewPage,
         'viewUrl'   => $viewUrl,
     ];
@@ -155,7 +154,7 @@ foreach ($popularItems as $p) {
     <link rel="stylesheet" href="../assets/css/index.css">
     <link rel="stylesheet" href="../assets/css/search.css?v=20261101-2">
     <link rel="stylesheet" href="../assets/css/tourism.css">
-    <link rel="stylesheet" href="../assets/css/mostpopular.css?v=20261124-ranks">
+    <link rel="stylesheet" href="../assets/css/mostpopular.css?v=20261130-engagement">
 </head>
 <body>
 <header class="navbar navbar-solid">
@@ -231,7 +230,7 @@ foreach ($popularItems as $p) {
         <p class="t-eyebrow">MALVAR, BATANGAS</p>
         <h1 class="t-page-title">Most Popular</h1>
         <p class="t-page-sub">
-            Ranked using visitor views, recent activity, star ratings, and natural-language sentiment from visitor reviews.
+            Most popular and trending in one list: ranked by how visitors engage with each place (views, searches, ratings, comments, favourites and shares), with recent activity counting more.
         </p>
     </div>
     <?php if (!empty($popularItems)):
@@ -291,7 +290,7 @@ foreach ($popularItems as $p) {
                     foreach ($popularItems as $p):
                         $rankClass = $p['rank'] <= 3 ? ' m-rank-top' : '';
                         $isTie = ($rankKeyCounts[$p['rank_key']] ?? 0) > 1;
-                        $rankTitle = 'Popularity score ' . number_format($p['rank_score'], 1)
+                        $rankTitle = 'Engagement score ' . number_format($p['rank_score'], 1) . ' (last 90 days: ' . kt_engagement_counts_text($p['engagement_counts']) . ')'
                             . ($p['comment_count'] ? ' · comment sentiment ' . sprintf('%+.2f', $p['sentiment']) . ' from ' . $p['comment_count'] . ' comment' . ($p['comment_count'] === 1 ? '' : 's') : ' · no comments yet')
                             . ($isTie ? ' · tied: same score and comment sentiment' : '');
                     ?>
@@ -312,9 +311,7 @@ foreach ($popularItems as $p) {
                                         <span class="m-fav-count"><?php echo (int) $p['views']; ?> views</span>
                                     </span>
                                 </div>
-                                <?php if (in_array($p['trend_status'], ['trending', 'rising'], true)): ?>
-                                    <span class="m-trend m-trend--<?php echo $p['trend_status']; ?>" title="<?php echo htmlspecialchars($p['trend_reason']); ?>"><?php echo $p['trend_status'] === 'trending' ? '🔥 Trending this week' : '↗ Rising'; ?></span>
-                                <?php endif; ?>
+                                <span class="m-engagement" title="<?php echo htmlspecialchars('Last 90 days: ' . kt_engagement_counts_text($p['engagement_counts']) . '. Recent days count more.'); ?>">Score <?php echo number_format($p['engagement_score'], 1); ?><?php $weekText = kt_engagement_counts_text($p['engagement_week_counts']); if ($weekText !== 'no interactions'): ?> · this week: <?php echo htmlspecialchars($weekText); ?><?php endif; ?></span>
                                 <h3 class="m-card-title"><?php echo htmlspecialchars($p['name']); ?></h3>
                                 <?php if (!empty($p['summary'])): ?>
                                     <p class="m-card-desc"><?php echo htmlspecialchars($p['summary']); ?></p>

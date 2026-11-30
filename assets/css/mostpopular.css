@@ -284,3 +284,5 @@
 .m-trend--rising { background: #eaf4ec; color: #23683a; border: 1px solid #c4dfc9; }
 
 .m-rank-tie { font-size: .7em; font-weight: 600; opacity: .85; }
+/* Engagement score line (one ranking for most popular + trending) */
+.m-engagement { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 2px 0 6px; padding: 3px 10px; border-radius: 999px; background: #eaf4ec; color: #23683a; border: 1px solid #c4dfc9; font-size: .72rem; font-weight: 600; letter-spacing: .1px; cursor: help; }
