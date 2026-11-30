@@ -50,7 +50,7 @@ foreach ($rows as $r) {
         'address'   => $r['location'],
         'lat'       => $r['latitude'],
         'lng'       => $r['longitude'],
-        'locations' => $storeLocationsByProduct[(int) $r['product_id']] ?? [],
+        'locations' => kt_product_locations_number_repeats($storeLocationsByProduct[(int) $r['product_id']] ?? []),
         'image'     => $r['image'],
         'favorited' => in_array((int) $r['product_id'], $favoritedIds, true),
     ];

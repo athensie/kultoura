@@ -104,3 +104,28 @@ if (!function_exists('kt_product_locations_save')) {
         $stmt->close();
     }
 }
+if (!function_exists('kt_product_locations_number_repeats')) {
+    /**
+     * For the public list only: shops of one product with the same address and no shop name read as
+     * duplicates ("Bliss San Andres" x3), so they are numbered after the first part of the address:
+     * "Bliss San Andres (shop 1 of 3), Brgy. San Andres, Malvar, Batangas". Stored data is unchanged.
+     */
+    function kt_product_locations_number_repeats(array $locations): array
+    {
+        $key = static fn(array $location): string => mb_strtolower(trim((string) ($location['address'] ?? '')));
+        $totals = [];
+        foreach ($locations as $location) {
+            if (trim((string) ($location['store_name'] ?? '')) === '' && $key($location) !== '') $totals[$key($location)] = ($totals[$key($location)] ?? 0) + 1;
+        }
+        $seen = [];
+        foreach ($locations as &$location) {
+            $k = $key($location);
+            if (trim((string) ($location['store_name'] ?? '')) !== '' || ($totals[$k] ?? 0) < 2) continue;
+            $seen[$k] = ($seen[$k] ?? 0) + 1;
+            $parts = explode(',', (string) $location['address'], 2);
+            $location['address'] = trim($parts[0]) . " (shop {$seen[$k]} of {$totals[$k]})" . (isset($parts[1]) ? ',' . $parts[1] : '');
+        }
+        unset($location);
+        return $locations;
+    }
+}
