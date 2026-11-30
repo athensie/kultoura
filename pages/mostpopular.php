@@ -10,6 +10,7 @@ kt_reviews_ensure_schema($conn);
 analytics_track($conn, 'mostpopular');
 $mostpopularHeroPhoto = sitecontent_get_photo($conn, 'mostpopular_hero');
 $isLoggedIn = isset($_SESSION['user_id']);
+$viewerIsAdmin = $isLoggedIn && in_array(strtolower((string) ($_SESSION['role'] ?? '')), ['admin', 'super admin'], true);
 $userName   = htmlspecialchars($_SESSION['username'] ?? $_SESSION['user_name'] ?? '');
 $popularRows = analytics_most_popular_items($conn, 24);
 $idsByType = [];
@@ -290,9 +291,12 @@ foreach ($popularItems as $p) {
                     foreach ($popularItems as $p):
                         $rankClass = $p['rank'] <= 3 ? ' m-rank-top' : '';
                         $isTie = ($rankKeyCounts[$p['rank_key']] ?? 0) > 1;
-                        $rankTitle = 'Engagement score ' . number_format($p['rank_score'], 1) . ' (last 90 days: ' . kt_engagement_counts_text($p['engagement_counts']) . ')'
-                            . ($p['comment_count'] ? ' · comment sentiment ' . sprintf('%+.2f', $p['sentiment']) . ' from ' . $p['comment_count'] . ' comment' . ($p['comment_count'] === 1 ? '' : 's') : ' · no comments yet')
-                            . ($isTie ? ' · tied: same score and comment sentiment' : '');
+                        // Scores and their breakdown are for admins only; visitors just see the rank.
+                        $rankTitle = $viewerIsAdmin
+                            ? 'Engagement score ' . number_format($p['rank_score'], 1) . ' (last 90 days: ' . kt_engagement_counts_text($p['engagement_counts']) . ')'
+                                . ($p['comment_count'] ? ' · comment sentiment ' . sprintf('%+.2f', $p['sentiment']) . ' from ' . $p['comment_count'] . ' comment' . ($p['comment_count'] === 1 ? '' : 's') : ' · no comments yet')
+                                . ($isTie ? ' · tied: same score and comment sentiment' : '')
+                            : ($isTie ? 'Shares this rank with another place' : '');
                     ?>
                         <div class="m-card" data-type="<?php echo htmlspecialchars($p['type']); ?>">
                             <div class="m-rank<?php echo $rankClass; ?>" title="<?php echo htmlspecialchars($rankTitle); ?>">#<?php echo (int) $p['rank']; ?><?php if ($isTie): ?><span class="m-rank-tie"> · tie</span><?php endif; ?></div>
@@ -311,7 +315,7 @@ foreach ($popularItems as $p) {
                                         <span class="m-fav-count"><?php echo (int) $p['views']; ?> views</span>
                                     </span>
                                 </div>
-                                <span class="m-engagement" title="<?php echo htmlspecialchars('Last 90 days: ' . kt_engagement_counts_text($p['engagement_counts']) . '. Recent days count more.'); ?>">Score <?php echo number_format($p['engagement_score'], 1); ?><?php $weekText = kt_engagement_counts_text($p['engagement_week_counts']); if ($weekText !== 'no interactions'): ?> · this week: <?php echo htmlspecialchars($weekText); ?><?php endif; ?></span>
+                                <?php if ($viewerIsAdmin): ?><span class="m-engagement" title="<?php echo htmlspecialchars('Last 90 days: ' . kt_engagement_counts_text($p['engagement_counts']) . '. Recent days count more.'); ?>">Score <?php echo number_format($p['engagement_score'], 1); ?><?php $weekText = kt_engagement_counts_text($p['engagement_week_counts']); if ($weekText !== 'no interactions'): ?> · this week: <?php echo htmlspecialchars($weekText); ?><?php endif; ?> <small>(admin only)</small></span><?php endif; ?>
                                 <h3 class="m-card-title"><?php echo htmlspecialchars($p['name']); ?></h3>
                                 <?php if (!empty($p['summary'])): ?>
                                     <p class="m-card-desc"><?php echo htmlspecialchars($p['summary']); ?></p>
