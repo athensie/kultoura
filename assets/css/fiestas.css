@@ -407,3 +407,11 @@
     border-color: #8b2e1a;
     color: #8b2e1a;
 }
+
+/* Note under "Upcoming in <Month>" when that month has no fiestas */
+.p-fiesta-group-empty {
+    grid-column: 1 / -1;
+    margin: -4px 0 4px;
+    color: #6b5a4c;
+    font-size: 14px;
+}

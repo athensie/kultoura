@@ -111,7 +111,7 @@ if (isset($_GET['ajax_calendar'])) {
     <link rel="stylesheet" href="../../assets/css/search.css?v=20261101-2">
     <link rel="stylesheet" href="../../assets/css/tourism.css">
     <link rel="stylesheet" href="../../assets/css/pagewidget.css">
-    <link rel="stylesheet" href="../../assets/css/fiestas.css?v=20261118-2">
+    <link rel="stylesheet" href="../../assets/css/fiestas.css?v=20261201-months">
     <style>
         /* ── Calendar: clickable month label ── */
         #pCalendarWrap { position: relative; }
@@ -526,8 +526,10 @@ function closePModal(id) { document.getElementById(id).classList.remove('open');
             const matchesSearch = !query || (card.dataset.search || '').includes(query);
             return { card, show: matchesCategory && matchesSearch };
         });
+        // Fiestas repeat every year, so "upcoming this month" compares month and day only
+        // (a Dec 13 celebration saved with an earlier year is still upcoming on Dec 1).
         const isFocusCard = (card) => focusMonth !== null && card.dataset.month === focusMonth &&
-            (focusMonth !== currentMonth || !card.dataset.date || card.dataset.date >= todayIso);
+            (focusMonth !== currentMonth || !card.dataset.date || card.dataset.date.slice(5) >= todayIso.slice(5));
         cards.sort((a, b) => {
             const focusDifference = Number(isFocusCard(b.card)) - Number(isFocusCard(a.card));
             if (focusDifference) return focusDifference;
@@ -545,12 +547,19 @@ function closePModal(id) { document.getElementById(id).classList.remove('open');
             heading.textContent = text;
             children.push(heading);
         };
-        if (focused.length && focusMonth !== null) {
-            const monthName = new Date(2000, Number(focusMonth) - 1, 1).toLocaleString(undefined, { month: 'long' });
+        // Same layout for every month: "Upcoming in <Month>" (or a note when it has none), then the rest.
+        if (focusMonth !== null && (focused.length || remaining.length)) {
+            const monthName = new Date(2000, Number(focusMonth) - 1, 1).toLocaleString('en-US', { month: 'long' });
             addHeading('Upcoming in ' + monthName);
+            if (!focused.length) {
+                const note = document.createElement('p');
+                note.className = 'p-fiesta-group-empty';
+                note.textContent = (focusMonth === currentMonth ? 'No more fiestas or events this ' : 'No fiestas or events in ') + monthName + '.';
+                children.push(note);
+            }
         }
         children.push(...focused.map(({ card }) => card));
-        if (focused.length && remaining.length && focusMonth !== null) {
+        if (remaining.length && focusMonth !== null) {
             addHeading('Other fiestas and events');
         }
         children.push(...remaining.map(({ card }) => card));
