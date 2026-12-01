@@ -526,20 +526,25 @@ function closePModal(id) { document.getElementById(id).classList.remove('open');
             const matchesSearch = !query || (card.dataset.search || '').includes(query);
             return { card, show: matchesCategory && matchesSearch };
         });
-        // Fiestas repeat every year, so "upcoming this month" compares month and day only
-        // (a Dec 13 celebration saved with an earlier year is still upcoming on Dec 1).
-        const isFocusCard = (card) => focusMonth !== null && card.dataset.month === focusMonth &&
+        // Fiestas repeat every year, so "upcoming this month" compares month and day only.
+        // Other events happen once: one dated before today is a past event, never "upcoming".
+        const isRecurring = (card) => (card.dataset.category || '').toLowerCase() === 'fiesta';
+        const isPastEvent = (card) => !isRecurring(card) && !!card.dataset.date && card.dataset.date < todayIso;
+        const isFocusCard = (card) => focusMonth !== null && card.dataset.month === focusMonth && !isPastEvent(card) &&
             (focusMonth !== currentMonth || !card.dataset.date || card.dataset.date.slice(5) >= todayIso.slice(5));
+        const group = (card) => (isFocusCard(card) ? 0 : (isPastEvent(card) ? 2 : 1));
         cards.sort((a, b) => {
-            const focusDifference = Number(isFocusCard(b.card)) - Number(isFocusCard(a.card));
-            if (focusDifference) return focusDifference;
+            const groupDifference = group(a.card) - group(b.card);
+            if (groupDifference) return groupDifference;
             const dateA = a.card.dataset.date || '9999-12-31';
             const dateB = b.card.dataset.date || '9999-12-31';
-            return dateA.localeCompare(dateB);
+            // past events: most recent first; everything else: in calendar order
+            return group(a.card) === 2 ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB);
         });
-        const focused = cards.filter(({ card, show }) => show && isFocusCard(card));
-        const remaining = cards.filter(({ card, show }) => show && !isFocusCard(card));
-        const visibleCount = focused.length + remaining.length;
+        const focused = cards.filter(({ card, show }) => show && group(card) === 0);
+        const remaining = cards.filter(({ card, show }) => show && group(card) === 1);
+        const past = cards.filter(({ card, show }) => show && group(card) === 2);
+        const visibleCount = focused.length + remaining.length + past.length;
         const children = [];
         const addHeading = (text) => {
             const heading = document.createElement('h3');
@@ -548,7 +553,7 @@ function closePModal(id) { document.getElementById(id).classList.remove('open');
             children.push(heading);
         };
         // Same layout for every month: "Upcoming in <Month>" (or a note when it has none), then the rest.
-        if (focusMonth !== null && (focused.length || remaining.length)) {
+        if (focusMonth !== null && visibleCount) {
             const monthName = new Date(2000, Number(focusMonth) - 1, 1).toLocaleString('en-US', { month: 'long' });
             addHeading('Upcoming in ' + monthName);
             if (!focused.length) {
@@ -563,6 +568,8 @@ function closePModal(id) { document.getElementById(id).classList.remove('open');
             addHeading('Other fiestas and events');
         }
         children.push(...remaining.map(({ card }) => card));
+        if (past.length) addHeading('Past events');
+        children.push(...past.map(({ card }) => card));
         grid.replaceChildren(...children);
         allCards.forEach((card) => {
             card.style.display = '';
