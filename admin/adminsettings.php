@@ -25,6 +25,7 @@ $addressHealth = kt_listing_address_health($conn);
 require_once __DIR__ . '/../config/malvar_pins.php';
 $pinPlan = kt_pin_fix_plan($conn);
 $sharedPinGroups = kt_shared_pin_groups($conn);
+$codeListings = kt_strip_coordinates_from_listings($conn, false);   // preview only
 $flashMessage = $_SESSION['flash_message'] ?? null;
 unset($_SESSION['flash_message']);
 $currentAdmin = ['first_name' => '', 'last_name' => '', 'email' => ''];
@@ -196,6 +197,21 @@ $aiTextModel = ai_configured() && groq_configured()
                         </div>
                     </div>
                     <form method="post" action="pin_fix_actions.php" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Fixing…';"><?php echo csrf_field(); ?><button type="submit" class="btn-primary"<?php echo $pinPlan['moves'] || $pinPlan['links'] ? '' : ' disabled'; ?>>Fix map pins</button></form>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-info">
+                        <div class="setting-label">Map codes in descriptions</div>
+                        <div class="setting-desc">Removes map codes such as 24WC+8JR and coordinates such as 14.0444, 121.1240 from descriptions and summaries, and rewrites the sentence ("situated at 24WC+8JR, Malvar" becomes "situated in Malvar"). The location stays on the map pin. New edits are cleaned automatically when saved.
+                            <?php if ($codeListings): ?>
+                                <div style="margin-top:.5rem;color:#b42318;"><strong><?php echo count($codeListings); ?> listing<?php echo count($codeListings) === 1 ? ' has' : 's have'; ?> map codes or coordinates in the text:</strong>
+                                    <ul style="margin:.3rem 0 0 1.1rem;padding:0;"><?php foreach ($codeListings as $codeListing): ?><li><?php echo htmlspecialchars($codeListing['label'] . ': ' . $codeListing['name'] . ' (' . implode(' and ', $codeListing['fields']) . ')'); ?></li><?php endforeach; ?></ul>
+                                </div>
+                            <?php else: ?>
+                                <div style="margin-top:.5rem;color:#067647;">No description or summary contains map codes or coordinates.</div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <form method="post" action="text_cleanup_actions.php" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Cleaning…';"><?php echo csrf_field(); ?><button type="submit" class="btn-primary"<?php echo $codeListings ? '' : ' disabled'; ?>>Remove map codes</button></form>
                 </div>
             </div>
             <div class="settings-card">

@@ -102,6 +102,131 @@ function kt_normalize_malvar_address(string $raw): string
     return kt_compose_malvar_address(kt_malvar_street_part($raw, $barangay), $barangay);
 }
 
+/** Regex (no delimiters) for a map code or coordinates written in text: plus codes, "14.01, 121.16", 14°02'N. */
+function kt_coordinate_token_pattern(): string
+{
+    return '(?:\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\b'
+        . '|-?\b\d{1,3}\.\d{3,}\s*°?\s*[NS]?\s*,\s*-?\d{1,3}\.\d{3,}\s*°?\s*[EW]?'
+        . '|\d{1,3}\s*°\s*\d{1,2}\s*[\'′]\s*(?:\d{1,2}(?:\.\d+)?\s*["″])?\s*[NS],?\s*\d{1,3}\s*°\s*\d{1,2}\s*[\'′]\s*(?:\d{1,2}(?:\.\d+)?\s*["″])?\s*[EW])';
+}
+
+/**
+ * Removes map codes (24WC+8JR) and coordinates from descriptive text and keeps the sentences readable:
+ *   "situated at 24WC+8JR, Malvar, Batangas"            → "situated in Malvar, Batangas"
+ *   "Located at the coordinate reference 24MW+WV7 in X" → "Located in X"
+ *   "Its address is given as 3534+R3X, J.P. Laurel Hwy" → "Its address is J.P. Laurel Hwy"
+ *   "..., situated at the address 3533+9QV."            → "..."
+ *   a sentence that only gave the code                  → removed
+ */
+function kt_strip_coordinates_text(string $text): string
+{
+    $code = kt_coordinate_token_pattern();
+    if (!preg_match('/' . $code . '/iu', $text)) return $text;
+    $lead = '(?:the\s+)?(?:(?:location|address|site|spot|place)\s+)?(?:(?:identified|coded|marked|given|listed|recorded)\s+(?:by|as)?\s*)?(?:(?:the\s+)?(?:google\s+)?(?:plus\s+code|coordinate\s+reference|coordinates?|map\s+code|code)\s+)?';
+    // "in Malvar", but "along President Jose P. Laurel Hwy" when a road follows the code
+    $place = static fn(string $following): string => preg_match('/^[^,;]*?\b(?:hwy|highway|road|rd|street|st|avenue|ave|drive|blvd)\b/i', $following) ? 'along ' : 'in ';
+    // "Its location is identified by the plus code X in Malvar" -> "It is located in Malvar"
+    $text = preg_replace_callback('/\bIts\s+(?:location|address|position)\s+is\s+(?:identified|given|listed|recorded|marked)\s+(?:by|as)\s+' . $lead . $code . '\s*(?:,|\s+in)\s+(?=([^\r\n]*))/iu',
+        static fn(array $m): string => 'It is located ' . $place($m[1]), $text);
+    // "at / by / as <lead> X, Malvar" or "... X in Malvar" -> "in Malvar" (or "along <road>")
+    $text = preg_replace_callback('/\b(?:at|by|as)\s+' . $lead . $code . '\s*(?:,|\s+in)\s+(?=([^\r\n]*))/iu',
+        static fn(array $m): string => $place($m[1]), $text);
+    $rules = [
+        // trailing clause that only gives the code: ", situated at the address X." → "."
+        '/,?\s*(?:(?:and\s+)?(?:is\s+)?(?:situated|located|positioned|found)\s+)?(?:at|by|as)\s+' . $lead . $code . '(?=\s*[.;!?]|\s*$)/iu' => '',
+        // code in parentheses: "(24WC+8JR)"
+        '/\s*\(\s*' . $lead . $code . '\s*\)/iu' => '',
+    ];
+    $text = preg_replace(array_keys($rules), array_values($rules), $text);
+    // Any sentence that still contains a code, or became an empty stub ("Its address is listed."), is dropped.
+    $paragraphs = preg_split('/(\r?\n)/', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+    foreach ($paragraphs as &$paragraph) {
+        if (trim($paragraph) === '' || preg_match('/^\r?\n$/', $paragraph)) continue;
+        $sentences = preg_split('/(?<=[.!?])\s+(?=[A-Z0-9"“(])/u', $paragraph);
+        $kept = array_filter($sentences, static function (string $sentence) use ($code): bool {
+            if (preg_match('/' . $code . '/iu', $sentence)) return false;
+            return !preg_match('/^\s*(?:It|Its\s+(?:address|location)|The\s+\w+)(?:\s+(?:is|was)(?:\s+(?:situated|located|positioned|listed|given|recorded|identified))?)?\s*[.!?]?\s*$/iu', $sentence);
+        });
+        $paragraph = implode(' ', $kept);
+    }
+    unset($paragraph);
+    $text = implode('', $paragraphs);
+    $text = preg_replace(['/[ \t]{2,}/', '/\s+([,.;])/', '/,\s*,/', '/\.{2,}/', '/(\r?\n){3,}/'], [' ', '$1', ',', '.', "\n\n"], $text);
+    return trim($text);
+}
+
+/** Listing text columns that are shown to visitors: [table, id column, name column, [text columns]]. */
+function kt_listing_text_columns(mysqli $conn): array
+{
+    $sources = [
+        ['destination', 'destination_id', 'destination_name', 'Destination'],
+        ['restaurants', 'restaurant_id', 'restaurant_name', 'Food & Dining'],
+        ['products', 'product_id', 'product_name', 'Product'],
+        ['fiestas', 'fiesta_id', 'fiesta_name', 'Fiesta / Event'],
+        ['people', 'person_id', 'fullname', 'People of Malvar'],
+    ];
+    $result = [];
+    foreach ($sources as [$table, $idColumn, $nameColumn, $label]) {
+        $exists = $conn->query("SHOW TABLES LIKE '{$table}'");
+        if (!$exists || $exists->num_rows === 0) continue;
+        $columns = array_column($conn->query("SHOW COLUMNS FROM `{$table}`")->fetch_all(MYSQLI_ASSOC), 'Field');
+        $text = array_values(array_intersect(['description', 'summary', 'achievement'], $columns));
+        if ($text) $result[] = [$table, $idColumn, $nameColumn, $label, $text];
+    }
+    return $result;
+}
+
+/**
+ * Finds (and with $apply = true removes) map codes / coordinates in listing descriptions and summaries.
+ * The original text is kept in kt_text_cleanup_backup. Returns [['label', 'name', 'fields' => [...]], ...].
+ */
+function kt_strip_coordinates_from_listings(mysqli $conn, bool $apply): array
+{
+    $pattern = '/' . kt_coordinate_token_pattern() . '/iu';
+    if ($apply) {
+        $conn->query("CREATE TABLE IF NOT EXISTS kt_text_cleanup_backup (
+            backup_id INT AUTO_INCREMENT PRIMARY KEY, table_name VARCHAR(40) NOT NULL, row_id INT NOT NULL,
+            column_name VARCHAR(40) NOT NULL, old_text MEDIUMTEXT NULL, cleaned_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+    $found = [];
+    foreach (kt_listing_text_columns($conn) as [$table, $idColumn, $nameColumn, $label, $columns]) {
+        $rows = $conn->query("SELECT {$idColumn} id, {$nameColumn} name, " . implode(', ', array_map(static fn($c) => "`{$c}`", $columns)) . " FROM `{$table}`");
+        foreach ($rows ? $rows->fetch_all(MYSQLI_ASSOC) : [] as $row) {
+            $changes = [];
+            foreach ($columns as $column) {
+                $old = (string) ($row[$column] ?? '');
+                if ($old === '' || !preg_match($pattern, $old)) continue;
+                $new = kt_strip_coordinates_text($old);
+                if ($new !== $old) $changes[$column] = [$old, $new];
+            }
+            if (!$changes) continue;
+            $found[] = ['label' => $label, 'name' => (string) $row['name'], 'fields' => array_keys($changes)];
+            if (!$apply) continue;
+            $now = date('Y-m-d H:i:s');
+            $conn->begin_transaction();
+            try {
+                foreach ($changes as $column => [$old, $new]) {
+                    $backup = $conn->prepare('INSERT INTO kt_text_cleanup_backup (table_name, row_id, column_name, old_text, cleaned_at) VALUES (?, ?, ?, ?, ?)');
+                    $id = (int) $row['id'];
+                    $backup->bind_param('sisss', $table, $id, $column, $old, $now);
+                    $backup->execute();
+                    $backup->close();
+                    $update = $conn->prepare("UPDATE `{$table}` SET `{$column}` = ? WHERE {$idColumn} = ?");
+                    $update->bind_param('si', $new, $id);
+                    $update->execute();
+                    $update->close();
+                }
+                $conn->commit();
+            } catch (Throwable $error) {
+                $conn->rollback();
+                throw $error;
+            }
+        }
+    }
+    return $found;
+}
+
 /**
  * Street and barangay for a map pin, from OpenStreetMap Nominatim (max one request per second).
  * Returns ['street' => string, 'barangay' => ?string] or null if the lookup failed.

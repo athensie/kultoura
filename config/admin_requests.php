@@ -461,6 +461,11 @@ if (!function_exists('kt_apply_entity_change')) {
         }
         if ($action === 'update' && !$data) throw new RuntimeException('This request has no changes saved in it, so nothing was changed.');
         if (isset($data['description']) && is_string($data['description'])) $data['description'] = kt_description_normalize($data['description']);
+        // Listing text never shows map codes or coordinates (24WC+8JR, 14.01, 121.16): the map pin holds the location.
+        require_once __DIR__ . '/malvar_address.php';
+        foreach (['description', 'summary'] as $textField) {
+            if (isset($data[$textField]) && is_string($data[$textField])) $data[$textField] = kt_strip_coordinates_text($data[$textField]);
+        }
         if ($action === 'archive' && $id !== null && !empty($data['archive_note'])) {
             kt_archive_note_save($conn, $entityType, $id, (string) $data['archive_note']);
         }
